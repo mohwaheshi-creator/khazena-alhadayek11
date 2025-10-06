@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+  <meta charset="UTF-8">
+  <title>لوحة الإيرادات والمصروفات</title>
+  <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;700&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Tajawal', sans-serif; background:#FAFAFA; color:#333; margin:20px; direction:rtl; }
+    h1 { color:#2196F3; text-align:center; }
+    .summary { display:flex; justify-content:space-around; margin:20px 0; }
+    .card { background:#fff; border-radius:12px; padding:20px; width:30%; text-align:center; box-shadow:0 4px 8px rgba(0,0,0,0.1); transition:0.3s; }
+    .card:hover { transform: translateY(-5px); }
+    .card h2 { margin:0; font-size:28px; }
+    .income h2 { color:#4CAF50; }
+    .expense h2 { color:#FF9800; }
+    .net h2 { color:#2196F3; }
+    table { width:100%; border-collapse:collapse; margin:15px 0; background:#fff; border-radius:8px; overflow:hidden; }
+    th, td { border:1px solid #eee; padding:10px; text-align:center; }
+    th { background:#2196F3; color:#fff; }
+    tr:nth-child(even) { background:#f9f9f9; }
+    input, select, button { margin:5px; padding:8px; border-radius:6px; border:1px solid #ccc; }
+    button { background:#2196F3; color:#fff; border:none; cursor:pointer; font-weight:bold; }
+    button:hover { opacity:0.9; }
+    .section { margin-bottom:40px; }
+  </style>
+</head>
+<body>
+  <h1>لوحة الإيرادات والمصروفات</h1>
+  
+  <div class="summary">
+    <div class="card income"><h2 id="totalIncome">0</h2><p>إجمالي الإيرادات</p></div>
+    <div class="card expense"><h2 id="totalExpense">0</h2><p>إجمالي المصروفات</p></div>
+    <div class="card net"><h2 id="netTotal">0</h2><p>الصافي</p></div>
+  </div>
+  
+  <div class="section">
+    <h2>إضافة إيراد</h2>
+    <input type="date" id="incomeDate">
+    <input type="text" id="incomeDesc" placeholder="الوصف">
+    <input type="number" id="incomeAmount" placeholder="المبلغ">
+    <button onclick="addIncome()">➕ إضافة</button>
+    <table id="incomeTable">
+      <thead><tr><th>التاريخ</th><th>الوصف</th><th>المبلغ (دينار)</th><th>إجراء</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+  
+  <div class="section">
+    <h2>إضافة مصروف</h2>
+    <input type="date" id="expenseDate">
+    <input type="text" id="expenseType" placeholder="نوع المصروف">
+    <input type="number" id="expenseAmount" placeholder="المبلغ">
+    <button onclick="addExpense()">➕ إضافة</button>
+    <table id="expenseTable">
+      <thead><tr><th>التاريخ</th><th>النوع</th><th>المبلغ (دينار)</th><th>إجراء</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+  
+  <div class="section">
+    <h2>إجراءات</h2>
+    <button onclick="closeMonth()">إقفال الشهر</button>
+    <button onclick="exportExcel()">📤 تصدير Excel</button>
+    <button onclick="printReport()">🖨️ طباعة التقرير</button>
+    <button onclick="clearAll()">🗑️ مسح الكل</button>
+    <button onclick="backupData()">📥 نسخ احتياطي</button>
+    <input type="file" id="restoreFile" onchange="restoreData(event)" style="display:none">
+    <button onclick="document.getElementById('restoreFile').click()">📤 استرجاع البيانات</button>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
+  <script>
+    let data = { incomes: [], expenses: [], balance: 0 };
+    if(localStorage.getItem("financeDataBackup")){
+      data = JSON.parse(localStorage.getItem("financeDataBackup"));
+    }
+    render();
+
+    function save(){ localStorage.setItem("financeDataBackup", JSON.stringify(data)); }
+
+    function addIncome(){
+      const date = document.getElementById("incomeDate").value;
+      const desc = document.getElementById("incomeDesc").value;
+      const amount = parseFloat(document.getElementById("incomeAmount").value);
+      if(date && desc && amount){
+        data.incomes.push({date, desc, amount});
+        save(); render();
+      }
+    }
+
+    function addExpense(){
+      const date = document.getElementById("expenseDate").value;
+      const type = document.getElementById("expenseType").value;
+      const amount = parseFloat(document.getElementById("expenseAmount").value);
+      if(date && type && amount){
+        data.expenses.push({date, type, amount});
+        save(); render();
+      }
+    }
+
+    function deleteIncome(i){ data.incomes.splice(i,1); save(); render(); }
+    function deleteExpense(i){ data.expenses.splice(i,1); save(); render(); }
+
+    function render(){
+      let incomeRows = "";
+      data.incomes.forEach((r,i)=>{
+        incomeRows += `<tr><td>${r.date}</td><td>${r.desc}</td><td>${r.amount}</td><td><button onclick="deleteIncome(${i})">❌</button></td></tr>`;
+      });
+      document.querySelector("#incomeTable tbody").innerHTML = incomeRows;
+
+      let expenseRows = "";
+      data.expenses.forEach((r,i)=>{
+        expenseRows += `<tr><td>${r.date}</td><td>${r.type}</td><td>${r.amount}</td><td><button onclick="deleteExpense(${i})">❌</button></td></tr>`;
+      });
+      document.querySelector("#expenseTable tbody").innerHTML = expenseRows;
+
+      const totalIncome = data.incomes.reduce((s,r)=>s+r.amount,0);
+      const totalExpense = data.expenses.reduce((s,r)=>s+r.amount,0);
+      const net = totalIncome - totalExpense + data.balance;
+
+      document.getElementById("totalIncome").innerText = totalIncome;
+      document.getElementById("totalExpense").innerText = totalExpense;
+      document.getElementById("netTotal").innerText = net;
+    }
+
+    function closeMonth(){
+      const totalIncome = data.incomes.reduce((s,r)=>s+r.amount,0);
+      const totalExpense = data.expenses.reduce((s,r)=>s+r.amount,0);
+      data.balance += (totalIncome - totalExpense);
+      data.incomes = []; data.expenses = [];
+      save(); render();
+      alert("تم إقفال الشهر وترحيل الرصيد للشهر الجديد");
+    }
+
+    function clearAll(){
+      if(confirm("متأكد من مسح كل البيانات؟")){
+        data = { incomes: [], expenses: [], balance: 0 };
+        save(); render();
+      }
+    }
+
+    function exportExcel(){
+      let wb = XLSX.utils.book_new();
+      let incSheet = XLSX.utils.json_to_sheet(data.incomes);
+      XLSX.utils.book_append_sheet(wb, incSheet, "الإيرادات");
+      let expSheet = XLSX.utils.json_to_sheet(data.expenses);
+      XLSX.utils.book_append_sheet(wb, expSheet, "المصروفات");
+      XLSX.writeFile(wb, "finance_report.xlsx");
+    }
+
+    function printReport(){
+      let w = window.open("");
+      w.document.write("<html><head><title>تقرير الإيرادات والمصروفات</title>");
+      w.document.write("<style>body{font-family:Tajawal,sans-serif;direction:rtl;}h1{text-align:center;color:#2196F3;}table{width:100%;border-collapse:collapse;margin:15px 0;}th,td{border:1px solid #ccc;padding:8px;text-align:center;}th{background:#2196F3;color:#fff;}</style>");
+      w.document.write("</head><body>");
+      w.document.write("<h1>تقرير الإيرادات والمصروفات</h1>");
+      
+      // الإيرادات
+      w.document.write("<h2>الإيرادات</h2>");
+      w.document.write("<table><thead><tr><th>التاريخ</th><th>الوصف</th><th>المبلغ (دينار)</th></tr></thead><tbody>");
+      data.incomes.forEach(r=>{
+        w.document.write(`<tr><td>${r.date}</td><td>${r.desc}</td><td>${r.amount}</td></tr>`);
+      });
+      w.document.write("</tbody></table>");
+      
+      // المصروفات
+      w.document.write("<h2>المصروفات</h2>");
+      w.document.write("<table><thead><tr><th>التاريخ</th><th>النوع</th><th>المبلغ (دينار)</th></tr></thead><tbody>");
+      data.expenses.forEach(r=>{
+        w.document.write(`<tr><td>${r.date}</td><td>${r.type}</td><td>${r.amount}</td></tr>`);
+      });
+      w.document.write("</tbody></table>");
+      
+      w.document.write("</body></html>");
+      w.print(); w.close();
+    }
+
+    function backupData(){
+      const blob = new Blob([JSON.stringify(data)], {type:"application/json"});
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "finance_backup.json";
+      a.click();
+    }
+
+    function restoreData(event){
+      const file = event.target.files[0];
+      if(file){
+        const reader = new FileReader();
+        reader.onload = function(e){
+          data = JSON.parse(e.target.result);
+          save(); render();
+          alert("✅ تم استرجاع البيانات بنجاح");
+        };
+        reader.readAsText(file);
+      }
+    }
+  </script>
+</body>
+</html>
